@@ -1,0 +1,19 @@
+{
+  "appId": "app.geo360.rastreador24h",
+  "appName": "Geo360 24h",
+  "webDir": "../public",
+  "server": {
+    "url": "https://geo360-rastreador-real.netlify.app",
+    "cleartext": false,
+    "androidScheme": "https",
+    "allowNavigation": [
+      "geo360-rastreador-real.netlify.app",
+      "*.netlify.app",
+      "accounts.google.com",
+      "*.google.com"
+    ]
+  },
+  "android": {
+    "useLegacyBridge": true
+  }
+}

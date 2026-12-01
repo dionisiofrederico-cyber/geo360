@@ -1,0 +1,45 @@
+name: Compilar Geo360-24h Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do Geo360
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configurar Java JDK 21 (Requisito Capacitor 6 / Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar e configurar Serviço Nativo 24h (FOREGROUND_SERVICE_LOCATION)
+        working-directory: ./android-24h-app
+        run: |
+          npm install
+          npm run prepare-native
+
+      - name: Compilar APK Instalável (Geo360-24h.apk)
+        working-directory: ./android-24h-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Disponibilizar Geo360-24h.apk para Download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Geo360-24h-Android-APK
+          path: android-24h-app/android/app/build/outputs/apk/debug/app-debug.apk

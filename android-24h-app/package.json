@@ -1,0 +1,17 @@
+{
+  "name": "geo360-android-24h-apk",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Aplicativo Nativo Android Geo360 com Foreground Service de Localização 24h (Funciona com App Fechado)",
+  "scripts": {
+    "prepare-native": "npx cap add android && node patch-manifest.js && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^1.2.21",
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

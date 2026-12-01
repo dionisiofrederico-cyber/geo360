@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b57d0" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Geo360" />
+  <title>Geo360 • Rastreamento Real em Tempo Real</title>
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+
+  <!-- Google Fonts & Material Symbols Rounded -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0" rel="stylesheet" />
+
+  <!-- Leaflet Maps CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Mapa Real em Tela Cheia -->
+  <div id="map" aria-label="Mapa 360 em tempo real"></div>
+
+  <!-- Barra Flutuante Superior estilo Google Maps / Find Hub -->
+  <header class="top-bar">
+    <button class="circle-pill" id="circleSelectorBtn" title="Gerenciar Círculo ou Convidar Aparelho">
+      <span class="google-radar-mark" aria-hidden="true">
+        <span class="g-dot blue"></span>
+        <span class="g-dot red"></span>
+        <span class="g-dot yellow"></span>
+        <span class="g-dot green"></span>
+      </span>
+      <span class="circle-pill-name" id="currentCircleName">Carregando...</span>
+      <span class="circle-count-badge" id="circleCountBadge">0</span>
+      <span class="material-symbols-rounded pill-chevron">expand_more</span>
+    </button>
+
+    <div class="top-right-controls">
+      <button class="bg24h-pill-btn" id="btnOpen24hTop" title="Configurar Rastreamento 24 Horas com App Fechado">
+        <span class="material-symbols-rounded">hdr_auto</span>
+        <span class="hide-sm">Modo 24h</span>
+      </button>
+
+      <button class="install-pill-btn" id="btnOpenInstallTop" title="Baixar aplicativo Geo360 no celular">
+        <span class="material-symbols-rounded">install_mobile</span>
+        <span class="hide-sm">Baixar App</span>
+      </button>
+
+      <div class="live-chip" id="liveStatusChip" title="Status de sincronização na nuvem">
+        <span class="pulse-dot"></span>
+        <span class="status-label hide-xs">Conectando</span>
+      </div>
+
+      <button class="gps-pill-btn" id="gpsToggleBtn" title="Ativar ou ajustar meu GPS em tempo real">
+        <span class="material-symbols-rounded">location_searching</span>
+        <span class="hide-xs">Ativar GPS</span>
+      </button>
+
+      <button class="avatar-btn" id="profileBtn" title="Conta Google, Perfil e Cookies">
+        <img id="myAvatarImg" class="hidden" alt="Foto Google" />
+        <span id="myAvatarTop">FD</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ÁREA DE LOGIN & AUTENTICAÇÃO GOOGLE (NETLIFY IDENTITY) -->
+  <div class="auth-screen-backdrop hidden" id="authOverlay" role="dialog" aria-modal="true" aria-label="Entrar no Geo360">
+    <div class="google-login-card">
+      <div class="google-rainbow-top"></div>
+
+      <div class="login-brand-header">
+        <img src="/icon-192.png" alt="Geo360" width="52" height="52" class="login-logo" />
+        <h2>Entrar no Geo360</h2>
+        <p>Autentique com sua Conta Google para sincronizar seu celular, computador e círculos em tempo real</p>
+      </div>
+
+      <!-- Conta Proprietária Já Pré-Cadastrada -->
+      <div class="preregistered-account-box" id="preRegisteredCard" title="Selecionar conta pré-cadastrada">
+        <div class="prereg-avatar" id="preRegInitials">FD</div>
+        <div class="prereg-info">
+          <div class="prereg-name-row">
+            <strong id="preRegName">Frederico Dionisio</strong>
+            <span class="verified-owner-pill">Já cadastrado</span>
+          </div>
+          <span id="preRegEmail">dionisio.frederico@gmail.com</span>
+        </div>
+        <span class="material-symbols-rounded prereg-check">verified</span>
+      </div>
+
+      <!-- Aviso / Status caso o Identity ou Google Provider precise ser ativado no painel -->
+      <div class="identity-setup-notice hidden" id="identitySetupNotice"></div>
+
+      <!-- Botões OAuth Dinâmicos (carregados via getSettings() do @netlify/identity) -->
+      <div class="oauth-providers-box" id="oauthProvidersBox"></div>
+
+      <div class="login-divider">
+        <span>ou acesso com senha da conta</span>
+      </div>
+
+      <!-- Formulário de Aceite de Convite (#invite_token) -->
+      <form id="formAcceptInvite" class="stack-form hidden">
+        <p class="auth-helper-note">Convite detectado! Defina sua senha para concluir o acesso:</p>
+        <input type="password" id="inputInvitePassword" placeholder="Crie uma senha (mín. 6 caracteres)" minlength="6" required />
+        <button type="submit" class="md3-btn filled full-width">Ativar Conta Convidada</button>
+      </form>
+
+      <!-- Abas Entrar / Cadastrar -->
+      <div class="auth-mode-tabs" id="authModeTabs">
+        <button type="button" class="auth-tab active" data-auth-mode="login">Já sou cadastrado</button>
+        <button type="button" class="auth-tab" data-auth-mode="signup" id="tabBtnSignup">Nova conta</button>
+      </div>
+
+      <form id="formEmailAuth" class="stack-form">
+        <div id="signupNameFieldWrap" class="hidden">
+          <input type="text" id="inputAuthFullName" placeholder="Nome completo" maxlength="40" />
+        </div>
+        <input type="email" id="inputAuthEmail" value="dionisio.frederico@gmail.com" placeholder="Seu e-mail Google" required autocomplete="email" />
+        <input type="password" id="inputAuthPassword" placeholder="Sua senha (no 1º acesso, define sua senha)" minlength="6" required autocomplete="current-password" />
+        <div id="authErrorMsg" class="auth-error-msg hidden"></div>
+
+        <button type="submit" class="md3-btn filled full-width auth-submit-btn" id="btnSubmitEmailAuth">
+          Entrar na Minha Conta
+        </button>
+      </form>
+
+      <div class="login-footer-row">
+        <button type="button" class="link-btn" id="btnContinueDeviceGuest">Usar apenas com código do círculo neste aparelho</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Faixa Crítica de Emergência SOS -->
+  <div class="sos-top-banner hidden" id="sosBanner" role="alert">
+    <div class="sos-banner-main">
+      <span class="material-symbols-rounded sos-siren-icon">emergency_home</span>
+      <span id="sosBannerText">EMERGÊNCIA SOS ATIVA!</span>
+    </div>
+    <div class="sos-banner-actions">
+      <button class="sos-banner-btn light" id="btnSosFocus">Localizar</button>
+      <button class="sos-banner-btn outline" id="btnSosResolve">Encerrar SOS</button>
+    </div>
+  </div>
+
+  <!-- Faixa de Modo Seleção no Mapa (Cerca Virtual OU Calibração Fina de Posição) -->
+  <div class="map-pick-banner hidden" id="mapPickBanner">
+    <span class="material-symbols-rounded">pin_drop</span>
+    <span id="mapPickText">Toque no mapa para selecionar o ponto exato</span>
+    <button class="md3-btn text-light" id="btnCancelMapPick">Cancelar</button>
+  </div>
+
+  <!-- Controles Flutuantes Direitos estilo Google Maps -->
+  <div class="map-fabs" aria-label="Controles do Mapa">
+    <button class="map-fab" id="btnMapLayer" title="Alternar camada (Padrão / Satélite / Noturno)">
+      <span class="material-symbols-rounded">layers</span>
+    </button>
+    <button class="map-fab active" id="btnToggleTrails" title="Mostrar/Ocultar rastro real de deslocamento">
+      <span class="material-symbols-rounded">route</span>
+    </button>
+    <button class="map-fab" id="btnOpenGpsTuneFab" title="Ajustes e Calibração de Localização em Tempo Real">
+      <span class="material-symbols-rounded">tune</span>
+    </button>
+    <button class="map-fab" id="btnRecenterAll" title="Enquadrar todos os aparelhos conectados">
+      <span class="material-symbols-rounded">360</span>
+    </button>
+    <button class="map-fab primary-fab" id="btnMyLocation" title="Centralizar na minha posição real">
+      <span class="material-symbols-rounded">my_location</span>
+    </button>
+  </div>
+
+  <!-- Painel Lateral (Desktop) / Bottom Sheet (Celular) -->
+  <aside class="sheet-panel state-half" id="bottomSheet">
+    <div class="sheet-drag-header" id="sheetHandle" title="Expandir ou recolher painel">
+      <div class="drag-pill"></div>
+    </div>
+
+    <div class="sheet-scroll-content">
+      <!-- ABA 1: APARELHOS / PESSOAS EM TEMPO REAL -->
+      <section class="tab-pane active" id="tab-people">
+        <div class="quick-chips-row">
+          <button class="md3-assist-chip chip-highlight-24h" id="btnOpen24hChip">
+            <span class="material-symbols-rounded">bolt</span>
+            Ativar 24h Fechado
+          </button>
+          <button class="md3-assist-chip" id="btnOpenGpsSettings">
+            <span class="material-symbols-rounded">tune</span>
+            Ajustar GPS
+          </button>
+          <button class="md3-assist-chip" id="btnOpenInvite">
+            <span class="material-symbols-rounded">qr_code_2</span>
+            Conectar Celular
+          </button>
+          <button class="md3-assist-chip" id="btnQuickCheckin">
+            <span class="material-symbols-rounded">where_to_vote</span>
+            Check-in
+          </button>
+        </div>
+
+        <!-- Card de Detalhe do Aparelho Selecionado -->
+        <div class="member-detail-card hidden" id="memberDetailCard"></div>
+
+        <!-- Lista de Aparelhos Reais Conectados -->
+        <div class="members-list" id="membersList"></div>
+      </section>
+
+      <!-- ABA 2: LOCAIS REAIS & CERCAS VIRTUAIS -->
+      <section class="tab-pane" id="tab-places">
+        <div class="pane-section-header">
+          <div>
+            <h2>Meus Locais & Cercas 360</h2>
+            <p>Receba avisos reais ao chegar ou sair de Casa, Trabalho, etc.</p>
+          </div>
+          <button class="md3-btn filled compact" id="btnAddPlaceOnMap">
+            <span class="material-symbols-rounded">add_location_alt</span>
+            Novo Local
+          </button>
+        </div>
+
+        <div class="places-list" id="placesList"></div>
+      </section>
+
+      <!-- ABA 3: SEGURANÇA, DIREÇÃO & EMERGÊNCIA SOS -->
+      <section class="tab-pane" id="tab-safety">
+        <div class="sos-hero-card">
+          <div class="sos-hero-info">
+            <span class="google-safety-tag">
+              <span class="material-symbols-rounded">emergency_share</span>
+              Emergência Pessoal 360
+            </span>
+            <h3>Alerta SOS em Tempo Real</h3>
+            <p>Envia sua coordenada exata e dispara alerta para todos os aparelhos do círculo.</p>
+          </div>
+          <button class="sos-trigger-btn" id="btnTriggerSos">
+            <span class="material-symbols-rounded">sos</span>
+            ACIONAR
+          </button>
+        </div>
+
+        <div class="safety-drive-card" id="driveSummaryBox"></div>
+
+        <div class="pane-section-header compact-top">
+          <div>
+            <h2>Registro de Atividades Reais</h2>
+            <p>Conexões, chegadas, saídas, bateria e check-ins</p>
+          </div>
+        </div>
+        <div class="events-timeline" id="eventsList"></div>
+      </section>
+    </div>
+
+    <!-- Barra de Navegação Inferior Material Design 3 -->
+    <nav class="md3-nav" aria-label="Navegação Principal">
+      <button class="nav-item active" data-tab="people">
+        <span class="nav-pill"><span class="material-symbols-rounded">devices_wearables</span></span>
+        <span class="nav-label">Aparelhos</span>
+      </button>
+      <button class="nav-item" data-tab="places">
+        <span class="nav-pill"><span class="material-symbols-rounded">home_pin</span></span>
+        <span class="nav-label">Locais</span>
+      </button>
+      <button class="nav-item" data-tab="safety">
+        <span class="nav-pill"><span class="material-symbols-rounded">shield_with_heart</span></span>
+        <span class="nav-label">Segurança</span>
+      </button>
+    </nav>
+  </aside>
+
+  <!-- BANNER DE COOKIES & AUTORIZAÇÃO DE LOCALIZAÇÃO EM TEMPO REAL -->
+  <div class="cookie-consent-card hidden" id="cookieConsentBanner" role="dialog" aria-label="Permissão de Cookies e GPS">
+    <div class="cookie-card-top">
+      <div class="cookie-badge-icon">
+        <span class="material-symbols-rounded">cookie</span>
+      </div>
+      <div class="cookie-card-text">
+        <strong>Cookies de Rastreamento & GPS em Tempo Real</strong>
+        <p>Usamos cookies seguros no seu navegador/celular para manter sua sessão ativa no Círculo, lembrar os ajustes de calibração e autorizar a transmissão contínua da sua localização real.</p>
+      </div>
+    </div>
+    <div class="cookie-card-actions">
+      <button class="md3-btn tonal" id="btnCookieEssentialOnly">Apenas Essenciais</button>
+      <button class="md3-btn filled" id="btnAcceptCookiesAndGps">
+        <span class="material-symbols-rounded">my_location</span>
+        Aceitar Cookies e Ativar GPS
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: AJUSTES DE LOCALIZAÇÃO EM TEMPO REAL (CELULAR OU COMPUTADOR) -->
+  <div class="md3-modal-backdrop hidden" id="gpsTuneModal">
+    <div class="md3-dialog">
+      <div class="dialog-header">
+        <h3>Ajustes de Localização em Tempo Real</h3>
+        <button class="icon-btn" data-close-modal="gpsTuneModal">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="gps-live-readout" id="gpsLiveReadout">
+        <div class="readout-item">
+          <span>Status do Sensor</span>
+          <strong id="readoutStatus">Inativo</strong>
+        </div>
+        <div class="readout-item">
+          <span>Coordenada Atual</span>
+          <strong id="readoutCoords">Aguardando GPS...</strong>
+        </div>
+        <div class="readout-item">
+          <span>Precisão / Fonte</span>
+          <strong id="readoutAccuracy">—</strong>
+        </div>
+      </div>
+
+      <div class="stack-form">
+        <label>
+          Modo de Captura (Celular vs Computador)
+          <select id="selectGpsAccuracyMode">
+            <option value="high">Alta Precisão Satélite GPS (Ideal para Celular)</option>
+            <option value="balanced">Wi-Fi / Rede Estável (Ideal para Computador / PC)</option>
+          </select>
+        </label>
+
+        <label>
+          Frequência de Atualização na Nuvem
+          <select id="selectGpsInterval">
+            <option value="2500">Ultra Tempo Real (a cada 2,5 segundos)</option>
+            <option value="4500">Padrão Ao Vivo (a cada 4,5 segundos)</option>
+            <option value="10000">Economia de Bateria (a cada 10 segundos)</option>
+          </select>
+        </label>
+
+        <label class="switch-row">
+          <div>
+            <strong>Manter Tela e GPS Ativos no Celular (Wake Lock)</strong>
+            <span>Evita que o celular pause o envio quando a tela apaga em viagens</span>
+          </div>
+          <input type="checkbox" id="toggleWakeLock" />
+        </label>
+
+        <div class="calibration-box">
+          <div class="calibration-info">
+            <strong>Calibração Fina de Posição (PC / Wi-Fi Impreciso)</strong>
+            <p id="calibrationStatusText">Usando leitura pura do sensor GPS/Wi-Fi do aparelho.</p>
+          </div>
+          <div class="calibration-actions">
+            <button type="button" class="md3-btn tonal compact" id="btnPickExactLocation">
+              <span class="material-symbols-rounded">pin_drop</span>
+              Ajustar Meu Ponto no Mapa
+            </button>
+            <button type="button" class="md3-btn text compact hidden" id="btnClearCalibration">
+              Voltar ao GPS Puro
+            </button>
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="md3-btn tonal" id="btnForceGpsRefresh">
+            <span class="material-symbols-rounded">refresh</span>
+            Atualizar Agora
+          </button>
+          <button type="button" class="md3-btn filled" id="btnSaveGpsTune">Salvar nos Cookies</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RASTREAMENTO 24 HORAS COM O APP FECHADO (ANDROID, IPHONE & APK NATIVO) -->
+  <div class="md3-modal-backdrop hidden" id="modal24h">
+    <div class="md3-dialog dialog-wide">
+      <div class="dialog-header">
+        <h3>Rastreamento 24h (Mesmo com App Fechado)</h3>
+        <button class="icon-btn" data-close-modal="modal24h">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="bg24h-hero-banner">
+        <span class="material-symbols-rounded bg24h-shield-icon">verified_user</span>
+        <div>
+          <strong>Receptor na Nuvem 24/7 Ativo</strong>
+          <p>Para continuar enviando GPS 24h com a tela bloqueada, o app fechado e até após reiniciar o celular, conecte o serviço nativo em segundo plano abaixo ("Permitir o tempo todo").</p>
+        </div>
+      </div>
+
+      <!-- Chave / URL Exclusiva 24h deste Aparelho -->
+      <div class="bg24h-token-box">
+        <div class="bg24h-token-header">
+          <span class="overline-label">Sua URL Exclusiva de Transmissão 24h</span>
+          <span class="bg24h-live-pill" id="bg24hTokenStatus">Gerando chave segura...</span>
+        </div>
+        <div class="copy-link-row">
+          <code id="bg24hEndpointUrl">Carregando...</code>
+          <button type="button" class="icon-btn small" id="btnCopy24hUrl" title="Copiar URL 24h">
+            <span class="material-symbols-rounded">content_copy</span>
+          </button>
+        </div>
+        <div class="bg24h-test-row">
+          <button type="button" class="md3-btn tonal compact" id="btnTest24hPing">
+            <span class="material-symbols-rounded">cell_tower</span>
+            Testar Sinal 24h Agora
+          </button>
+          <button type="button" class="md3-btn text compact" id="btnRotate24hToken">Gerar Nova Chave</button>
+        </div>
+      </div>
+
+      <!-- Opções para Rodar 24h com Tudo Fechado -->
+      <div class="bg24h-methods-grid">
+        <div class="method-24h-card recommended">
+          <div class="method-badge">Funciona Hoje • Android &amp; iPhone</div>
+          <h4>1. Agente Nativo Traccar Client (Recomendado)</h4>
+          <p>App oficial gratuito nas lojas (4 MB) que roda um serviço nativo invisível 24h e envia GPS + bateria direto para o seu mapa Geo360 mesmo com tudo fechado.</p>
+          <ol class="compact-steps">
+            <li>Baixe o <strong>Traccar Client</strong> na loja do seu celular:</li>
+          </ol>
+          <div class="store-links-row">
+            <a href="https://play.google.com/store/apps/details?id=org.traccar.client" target="_blank" rel="noopener" class="md3-btn filled compact">Google Play (Android)</a>
+            <a href="https://apps.apple.com/br/app/traccar-client/id843156974" target="_blank" rel="noopener" class="md3-btn tonal compact">App Store (iPhone)</a>
+          </div>
+          <ol class="compact-steps" start="2">
+            <li>Em <strong>URL do Servidor</strong>, cole a sua <em>URL Exclusiva 24h</em> acima.</li>
+            <li>Marque a permissão de GPS <strong>"Permitir o tempo todo"</strong> e ative a chave <strong>Status do serviço</strong>. Pronto!</li>
+          </ol>
+        </div>
+
+        <div class="method-24h-card">
+          <div class="method-badge">Configuração Automática 1-Toque</div>
+          <h4>2. OwnTracks (.otrc) + APK Nativo Geo360</h4>
+          <p>Prefere configurar em 1 toque sem digitar URL, ou compilar o <strong>Geo360-24h.apk</strong> nativo próprio?</p>
+          <div class="stack-btns">
+            <a id="btnDownloadOwnTracksCfg" href="#" class="md3-btn tonal compact full-width">
+              <span class="material-symbols-rounded">settings_applications</span>
+              Baixar Auto-Config OwnTracks (.otrc)
+            </a>
+          </div>
+          <p class="apk-native-note">
+            <strong>APK Android Próprio:</strong> A pasta <code>android-24h-app</code> do projeto já inclui o serviço nativo <code>FOREGROUND_SERVICE_LOCATION</code> + <code>BOOT_COMPLETED</code> e compilador GitHub Actions para gerar o <code>Geo360-24h.apk</code>!
+          </p>
+        </div>
+      </div>
+
+      <label class="switch-row" style="margin-top: 12px;">
+        <div>
+          <strong>Keep-Alive em 2º Plano no Navegador + Fila Offline</strong>
+          <span>Usa Web Worker sem bloqueio de aba e guarda pontos sem internet para reenviar depois</span>
+        </div>
+        <input type="checkbox" id="toggleBrowserKeepAlive24h" checked />
+      </label>
+    </div>
+  </div>
+
+  <!-- MODAL: BAIXAR APLICATIVO NO CELULAR (PWA ANDROID + IOS + QR CODE) -->
+  <div class="md3-modal-backdrop hidden" id="installModal">
+    <div class="md3-dialog">
+      <div class="dialog-header">
+        <h3>Baixar Geo360 no Celular</h3>
+        <button class="icon-btn" data-close-modal="installModal">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="install-hero-box">
+        <img src="/icon-192.png" alt="Ícone Geo360" width="60" height="60" class="install-app-icon" />
+        <div>
+          <strong>Aplicativo Web Instalável (PWA)</strong>
+          <p>Instala direto na tela inicial sem ocupar memória, usa HTTPS seguro e guarda seus cookies para rastreamento em tempo real.</p>
+        </div>
+      </div>
+
+      <!-- Botão direto Android/Chrome quando beforeinstallprompt estiver disponível -->
+      <button class="md3-btn filled full-width install-cta-btn" id="btnInstallNativePwa">
+        <span class="material-symbols-rounded">download</span>
+        <span id="installBtnLabel">Baixar / Instalar Aplicativo Neste Aparelho</span>
+      </button>
+
+      <div class="install-qr-section">
+        <div class="qr-box">
+          <img id="installQrImg" alt="QR Code para abrir e baixar no celular" width="128" height="128" />
+        </div>
+        <div class="install-qr-info">
+          <span class="overline-label">Está no computador? Escaneie com o Celular</span>
+          <p>Aponte a câmera do celular: ele já abrirá conectado ao seu círculo atual (<strong id="installCircleCodeLabel">—</strong>) pronto para instalar!</p>
+          <div class="copy-link-row">
+            <code id="installDirectLink">https://...</code>
+            <button class="icon-btn small" id="btnCopyInstallLink" title="Copiar link direto">
+              <span class="material-symbols-rounded">content_copy</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="install-steps-grid">
+        <div class="platform-guide-card">
+          <strong><span class="material-symbols-rounded">android</span> No Android (Chrome)</strong>
+          <ol>
+            <li>Abra o link acima ou escaneie o QR Code.</li>
+            <li>Toque em <strong>Aceitar Cookies e Ativar GPS</strong>.</li>
+            <li>Toque em <strong>Instalar Aplicativo</strong> (ou menu <strong>⋮ → Instalar aplicativo</strong>).</li>
+          </ol>
+        </div>
+        <div class="platform-guide-card">
+          <strong><span class="material-symbols-rounded">phone_iphone</span> No iPhone (Safari)</strong>
+          <ol>
+            <li>Abra o link no <strong>Safari</strong> do iPhone.</li>
+            <li>Toque no ícone <strong>Compartilhar</strong> na barra inferior.</li>
+            <li>Escolha <strong>Adicionar à Tela de Início</strong> e aceite os cookies de GPS.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CÍRCULOS & CONEXÃO ENTRE APARELHOS -->
+  <div class="md3-modal-backdrop hidden" id="circleModal">
+    <div class="md3-dialog">
+      <div class="dialog-header">
+        <h3>Conectar Aparelhos ao Círculo</h3>
+        <button class="icon-btn" data-close-modal="circleModal">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="invite-highlight-box">
+        <div class="invite-code-side">
+          <span class="overline-label">Código do Seu Círculo Online</span>
+          <div class="invite-code-row">
+            <strong id="inviteCodeDisplay">---</strong>
+            <button class="icon-btn small" id="btnCopyInvite" title="Copiar código">
+              <span class="material-symbols-rounded">content_copy</span>
+            </button>
+          </div>
+          <p class="lan-url-hint">Abra este link em outro celular ou PC para rastrear juntos:<br /><code id="lanShareUrl">...</code></p>
+        </div>
+        <div class="qr-box">
+          <img id="qrCodeImg" alt="QR Code do Círculo" width="112" height="112" />
+        </div>
+      </div>
+
+      <div class="dialog-grid-forms">
+        <form id="formJoinCircle" class="mini-form">
+          <label for="inputJoinCode">Entrar em outro Círculo com código</label>
+          <div class="inline-input-row">
+            <input type="text" id="inputJoinCode" placeholder="Ex: K7P-92M" maxlength="10" />
+            <button type="submit" class="md3-btn tonal">Conectar</button>
+          </div>
+        </form>
+
+        <form id="formCreateCircle" class="mini-form">
+          <label for="inputNewCircleName">Criar um novo Círculo separado</label>
+          <div class="inline-input-row">
+            <input type="text" id="inputNewCircleName" placeholder="Ex: Família Silva" maxlength="32" />
+            <button type="submit" class="md3-btn filled">Criar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CRIAR NOVO LOCAL (CERCA VIRTUAL) -->
+  <div class="md3-modal-backdrop hidden" id="placeModal">
+    <div class="md3-dialog">
+      <div class="dialog-header">
+        <h3>Adicionar Cerca Virtual Real</h3>
+        <button class="icon-btn" data-close-modal="placeModal">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <form id="formAddPlace" class="stack-form">
+        <div class="coords-chip">
+          <span class="material-symbols-rounded">pin_drop</span>
+          <span id="placeCoordsPreview">0.00000, 0.00000</span>
+        </div>
+
+        <label>
+          Nome do Local
+          <input type="text" id="inputPlaceName" placeholder="Ex: Minha Casa, Escritório, Faculdade..." required maxlength="36" />
+        </label>
+
+        <div class="two-col">
+          <label>
+            Ícone Google
+            <select id="inputPlaceIcon">
+              <option value="home">Casa</option>
+              <option value="work">Trabalho</option>
+              <option value="school">Escola / Faculdade</option>
+              <option value="fitness_center">Academia</option>
+              <option value="shopping_bag">Shopping / Mercado</option>
+              <option value="local_hospital">Hospital / Clínica</option>
+              <option value="local_cafe">Café / Restaurante</option>
+            </select>
+          </label>
+          <label>
+            Cor no Mapa
+            <select id="inputPlaceColor">
+              <option value="#0b57d0">Azul Google</option>
+              <option value="#146c2e">Verde Seguro</option>
+              <option value="#b06000">Âmbar Destaque</option>
+              <option value="#7627bb">Roxo Família</option>
+              <option value="#c5221f">Vermelho Alerta</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Raio da Cerca Virtual: <strong id="radiusValueLabel">150m</strong>
+          <input type="range" id="inputPlaceRadius" min="60" max="800" step="20" value="150" />
+        </label>
+
+        <div class="dialog-actions">
+          <button type="button" class="md3-btn text" data-close-modal="placeModal">Cancelar</button>
+          <button type="submit" class="md3-btn filled">Salvar Local</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONTAGEM REGRESSIVA SOS -->
+  <div class="md3-modal-backdrop sos-backdrop hidden" id="sosModal">
+    <div class="md3-dialog sos-dialog">
+      <div class="sos-countdown-ring">
+        <span id="sosCountdownNum">5</span>
+      </div>
+      <h3>Enviando Alerta SOS Real...</h3>
+      <p>Todos os aparelhos conectados ao seu Círculo receberão sua localização GPS exata e alerta sonoro.</p>
+      <div class="sos-modal-actions">
+        <button class="md3-btn filled-white" id="btnCancelSosCountdown">Cancelar</button>
+        <button class="md3-btn outline-white" id="btnSendSosNow">Enviar Agora</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PERFIL, COOKIES ATIVOS & GOOGLE MAPS API -->
+  <div class="md3-modal-backdrop hidden" id="settingsModal">
+    <div class="md3-dialog">
+      <div class="dialog-header">
+        <h3>Minha Conta Google, Cookies & Mapa</h3>
+        <button class="icon-btn" data-close-modal="settingsModal">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <!-- Resumo da Conta Google Autenticada -->
+      <div class="account-session-card" id="accountSessionCard">
+        <div class="acc-session-info">
+          <strong id="accSessionName">Visitante (Sem login)</strong>
+          <span id="accSessionEmail">Entre com sua Conta Google para sincronizar automaticamente</span>
+        </div>
+        <button type="button" class="md3-btn tonal compact" id="btnAccountAuthAction">Entrar</button>
+      </div>
+
+      <form id="formSettings" class="stack-form">
+        <div class="two-col">
+          <label>
+            Nome deste Aparelho / Pessoa
+            <input type="text" id="inputUserName" required maxlength="30" />
+          </label>
+          <label>
+            Descrição (Opcional)
+            <input type="text" id="inputUserRole" placeholder="Ex: Celular Pessoal, PC..." maxlength="24" />
+          </label>
+        </div>
+
+        <div>
+          <span class="field-label">Cor do seu Pin 360</span>
+          <div class="swatches-row" id="avatarColorSwatches"></div>
+        </div>
+
+        <label class="switch-row">
+          <div>
+            <strong>Autorizar Rastreamento Automático via Cookie</strong>
+            <span>Inicia seu GPS automaticamente ao abrir o app usando cookie seguro</span>
+          </div>
+          <input type="checkbox" id="toggleCookieAutoGps" />
+        </label>
+
+        <label class="switch-row">
+          <div>
+            <strong>Tema Noturno (Google Maps Dark)</strong>
+            <span>Interface escura com mapa noturno</span>
+          </div>
+          <input type="checkbox" id="toggleDarkTheme" />
+        </label>
+
+        <div class="cookie-inspector-box">
+          <span class="overline-label">Cookies Ativos Neste Aparelho</span>
+          <code id="cookieStatusSummary">Verificando cookies...</code>
+        </div>
+
+        <label>
+          Google Maps JavaScript API Key (Opcional)
+          <input type="password" id="inputGoogleApiKey" placeholder="Cole sua AIza... se desejar usar o SDK nativo" autocomplete="off" />
+        </label>
+
+        <div class="dialog-actions">
+          <button type="button" class="md3-btn text" id="btnClearAllCookies">Limpar Cookies</button>
+          <button type="submit" class="md3-btn filled">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- OVERLAY: ENCONTRE MEU DISPOSITIVO (TOCAR SOM) -->
+  <div class="ring-overlay hidden" id="ringOverlay">
+    <div class="ring-card">
+      <div class="ring-sonar">
+        <span class="material-symbols-rounded">ring_volume</span>
+      </div>
+      <h3>Localizando Aparelho</h3>
+      <p><strong id="ringSenderName">Um membro do círculo</strong> acionou o alerta sonoro neste dispositivo.</p>
+      <button class="md3-btn filled" id="btnStopRing">Parar Som</button>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Leaflet JS, Netlify Identity SDK & Geo360 Real-Time Engine -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/identity-bundle.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
